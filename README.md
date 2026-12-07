@@ -2,7 +2,7 @@
 
 A standalone OpenTTD **GameScript** that monitors freight cargo ratings at stations and temporarily redirects compatible trains when ratings fall below a configured threshold.
 
-**Status: v0.1.0 experimental.** Not yet verified inside a running OpenTTD game. Use a copy of your save first. The built-in GameScript API allows order changes through `GSCompanyMode`, but cannot guarantee that a train can physically reach a station.
+**Status: v0.2.0 experimental.** Not yet verified inside a running OpenTTD game. Use a copy of your save first. The built-in GameScript API allows order changes through `GSCompanyMode`, but cannot guarantee that a train can physically reach a station.
 
 ## Defaults
 
@@ -13,7 +13,7 @@ A standalone OpenTTD **GameScript** that monitors freight cargo ratings at stati
 | Monitoring | Every 7 *calendar* in-game days |
 | Maximum range | 250 Manhattan tiles |
 | Supported cargo labels | COAL, STEL, GRAI, IORE, WOOD, GOOD, OIL_, LVST |
-| Only consider empty trains | No |
+| Maximum train load for redirection | 50% (configurable 0–100%) |
 | Nearest compatible train | Yes |
 | Restore original orders | Yes |
 
@@ -23,15 +23,19 @@ Cargoes can be individually toggled in GameScript settings. Cargo sets using oth
 
 - **Manages only the configured company.** Check its numerical OpenTTD company ID before enabling it.
 - **Skips trains with shared orders.** It does not unshare them.
-- **Never redirects a loaded train directly to pickup.** When `Only consider empty trains` is disabled, it may *queue* a loaded train and dispatch after the train unloads normally. This prevents misdelivery.
+- Redirects empty or partially loaded single-cargo trains at or below the configured load threshold. Fully loaded trains and mixed-cargo consists are excluded. Pickup orders prohibit unloading existing cargo.
 - Only selects trains with capacity for the target cargo and at least one existing delivery order for a station accepting that cargo.
 - Identifies a real rail platform tile, checks the engine can run with power on its rail type, and honours the distance limit.
-- Appends a temporary full-load order and immediately skips to it, retaining the original order list. When some target cargo is collected, the script skips back to the previous order and removes the temporary order.
+- Appends a temporary full-load order and immediately skips to it, retaining the original order list. When cargo increases above the pre-dispatch load, the script skips back to the previous order and removes the temporary order.
 - If collection never starts, restores orders after 28 calendar days.
-- Saves active dispatch records and pending assignments with the savegame. If the player edits a train's orders while dispatched, the script does **not** blindly remove an unknown order; instead it logs a warning for manual review.
+- Saves active dispatch records with the savegame. If the player edits a train's orders while dispatched, the script does **not** blindly remove an unknown order; instead it logs a warning for manual review.
 - At most **one new train assignment per 7-day scan** to avoid flooding a station.
 
 **Limitations:** Distance and compatible rail type do not guarantee physical connectivity. Mixed-cargo consists, CargoDist routing, and player edits while a dispatch is active can affect results. An existing delivery station accepting a cargo is not proof that newly collected cargo will be deliverable from the diversion station. A train which can reach the station may remain there if the script is stopped; inspect orders before removing/disabling the GameScript. In timekeeping modes where calendar time is paused or slowed, use of `GSDate` means the scanning interval is also affected. Company ID 0 refers to the first internal company, which may not be the company you intend to manage.
+
+## Upgrade from v0.1.0
+
+Old pending assignments are discarded and rescanned. Existing active records are retained. Finish active diversions before upgrading where possible.
 
 ## Install
 
