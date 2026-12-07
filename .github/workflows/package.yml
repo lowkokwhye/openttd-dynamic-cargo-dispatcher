@@ -20,6 +20,6 @@ jobs:
       - name: Upload installable GameScript ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: dynamic-cargo-dispatcher-v0.3.3
-          path: dynamic-cargo-dispatcher-v0.3.3.zip
+          name: dynamic-cargo-dispatcher-v0.3.4
+          path: dynamic-cargo-dispatcher-v0.3.4.zip
           if-no-files-found: error
