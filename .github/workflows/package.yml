@@ -1,0 +1,25 @@
+name: Package Dynamic Cargo Dispatcher GameScript
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify sources and create GameScript ZIP
+        run: python tools/verify.py
+      - name: Upload installable GameScript ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: dynamic-cargo-dispatcher-v0.1.0
+          path: dynamic-cargo-dispatcher-v0.1.0.zip
+          if-no-files-found: error
