@@ -2,7 +2,7 @@
 
 A standalone OpenTTD **GameScript** that monitors freight cargo ratings at stations and temporarily redirects compatible trains when ratings fall below a configured threshold.
 
-**Status: v0.3.1 experimental.** Not yet verified inside a running OpenTTD game. Use a copy of your save first. The built-in GameScript API allows order changes through `GSCompanyMode`, but cannot guarantee that a train can physically reach a station.
+**Status: v0.3.2 experimental.** Not yet verified inside a running OpenTTD game. Use a copy of your save first. The built-in GameScript API allows order changes through `GSCompanyMode`, but cannot guarantee that a train can physically reach a station.
 
 ## Defaults
 
@@ -49,9 +49,9 @@ Old pending assignments are discarded and rescanned. Existing active records are
 
 This is a GameScript, **not** a NewGRF. Keep your existing Maglev and road vehicle NewGRFs enabled separately.
 
-## v0.3.1 hotfix
+## v0.3.2 hotfix
 
-Replaces unavailable Squirrel format() builtin with a local formatter. Internal GameScript version 4. Runtime validation is still required.
+Uses direct string concatenation instead of format() or a variadic formatter. Internal GameScript version 5. Runtime validation is still required.
 
 ## Diagnostics
 
