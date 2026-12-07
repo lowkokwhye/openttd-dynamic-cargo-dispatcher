@@ -202,7 +202,8 @@ class DynamicCargoDispatcher extends GSController {
             local p = this.pending[i];
             if (p.company != company) continue;
             if (!GSVehicle.IsValidVehicle(p.vehicle) || !GSStation.IsValidStation(p.station)
-                || GSVehicle.HasSharedOrders(p.vehicle) || GSDate.GetCurrentDate() - p.date > 60) {
+                || !GSCargo.IsValidCargo(p.cargo) || GSVehicle.HasSharedOrders(p.vehicle)
+                || GSDate.GetCurrentDate() - p.date > 60) {
                 this.pending.remove(i);
                 continue;
             }
@@ -250,8 +251,9 @@ class DynamicCargoDispatcher extends GSController {
                 continue;
             }
             local elapsed = GSDate.GetCurrentDate() - a.date;
-            local picked_up = GSVehicle.GetCargoLoad(a.vehicle, a.cargo) > 0;
-            local expired = elapsed >= 28 || elapsed < 0 || !GSStation.IsValidStation(a.station);
+            local valid_cargo = GSCargo.IsValidCargo(a.cargo);
+            local picked_up = valid_cargo && GSVehicle.GetCargoLoad(a.vehicle, a.cargo) > 0;
+            local expired = elapsed >= 28 || elapsed < 0 || !GSStation.IsValidStation(a.station) || !valid_cargo;
             if (!picked_up && !expired) continue;
             if (this.Restore(a, expired)) {
                 GSLog.Info(format("Train %d dispatch ended (cargo collected: %d)", a.vehicle, picked_up ? 1 : 0));
