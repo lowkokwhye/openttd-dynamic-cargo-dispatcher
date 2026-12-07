@@ -4,7 +4,7 @@ class DCDInfo extends GSInfo {
     function GetName() { return "Dynamic Cargo Dispatcher"; }
     function GetShortName() { return "DCD1"; }
     function GetDescription() { return "Redirects compatible trains to stations with low freight ratings; preserves original orders."; }
-    function GetVersion() { return 5; }
+    function GetVersion() { return 6; }
     function MinVersionToLoad() { return 1; }
     function GetDate() { return "2026-12-07"; }
     function GetAPIVersion() { return "15"; }
@@ -21,6 +21,7 @@ class DCDInfo extends GSInfo {
         AddSetting({name="allow_shared", description="Allow trains with shared orders", default_value=1, flags=CONFIG_BOOLEAN | CONFIG_INGAME});
         AddSetting({name="restore_shared", description="Restore shared orders after dispatch", default_value=1, flags=CONFIG_BOOLEAN | CONFIG_INGAME});
         AddSetting({name="diagnostics", description="Detailed diagnostic logging", default_value=1, flags=CONFIG_BOOLEAN | CONFIG_INGAME});
+        AddSetting({name="dry_run", description="Diagnostic only (no order changes)", default_value=1, flags=CONFIG_BOOLEAN | CONFIG_INGAME});
         AddSetting({name="coal", description="Monitor Coal", default_value=1, flags=CONFIG_BOOLEAN | CONFIG_INGAME});
         AddSetting({name="steel", description="Monitor Steel", default_value=1, flags=CONFIG_BOOLEAN | CONFIG_INGAME});
         AddSetting({name="grain", description="Monitor Grain", default_value=1, flags=CONFIG_BOOLEAN | CONFIG_INGAME});
