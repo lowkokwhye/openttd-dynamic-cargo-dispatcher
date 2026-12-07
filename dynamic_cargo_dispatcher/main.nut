@@ -1,4 +1,4 @@
-// Dynamic Cargo Dispatcher v0.3.5
+// Dynamic Cargo Dispatcher v0.4.0
 // Intended for OpenTTD 15+, Squirrel GameScript API.
 // Safety: one company, isolated shared orders, valid delivery destination required.
 // No guaranteed track connectivity: a successful order insertion is not pathfinding.
@@ -191,37 +191,55 @@ class DynamicCargoDispatcher extends GSController {
         return best;
     }
 
+    function WaitingThreshold(label) {
+        if (label == "COAL") return GSController.GetSetting("wait_coal");
+        if (label == "STEL") return GSController.GetSetting("wait_steel");
+        if (label == "GRAI") return GSController.GetSetting("wait_grain");
+        if (label == "IORE") return GSController.GetSetting("wait_iron_ore");
+        if (label == "WOOD") return GSController.GetSetting("wait_wood");
+        if (label == "GOOD") return GSController.GetSetting("wait_goods");
+        if (label == "OIL_") return GSController.GetSetting("wait_oil");
+        if (label == "LVST") return GSController.GetSetting("wait_livestock");
+        return 2040;
+    }
+
     function Scan(company) {
         local target = null;
         local ratings = [];
         local stations = GSStationList(GSStation.STATION_TRAIN);
         local cargoes = GSCargoList();
         local cutoff = GSController.GetSetting("rating");
+        local trigger = GSController.GetSetting("trigger_mode");
         for (local s = stations.Begin(); !stations.IsEnd(); s = stations.Next()) {
             if (!GSStation.IsValidStation(s)) continue;
             for (local c = cargoes.Begin(); !cargoes.IsEnd(); c = cargoes.Next()) {
                 if (!this.EnabledCargo(GSCargo.GetCargoLabel(c))) continue;
-                if (!GSStation.HasCargoRating(s, c)) continue;
-                local rating = GSStation.GetCargoRating(s, c);
-                if (rating < 0 || rating >= cutoff || GSStation.GetCargoWaiting(s, c) <= 0) continue;
+                local waiting = GSStation.GetCargoWaiting(s, c);
+                if (waiting <= 0) continue;
+                local rating = GSStation.HasCargoRating(s, c) ? GSStation.GetCargoRating(s, c) : -1;
+                local low = rating >= 0 && rating < cutoff;
+                local backlog = waiting >= this.WaitingThreshold(GSCargo.GetCargoLabel(c));
+                if (!(trigger == 0 ? low : (trigger == 1 ? backlog : (trigger == 2 ? (low || backlog) : (low && backlog))))) continue;
                 if (this.IsTargeted(company, s, c)) continue;
-                ratings.append({station=s, cargo=c, rating=rating});
+                ratings.append({station=s, cargo=c, rating=rating, waiting=waiting});
             }
         }
-        this.Debug("Scan: " + (stations.Count()).tostring() + " rail stations, " + (ratings.len()).tostring() + " low-rating cargo targets, " + (this.active.len()).tostring() + " active dispatches");
+        this.Debug("Scan: " + (stations.Count()).tostring() + " rail stations, " + (ratings.len()).tostring() + " matching cargo targets, " + (this.active.len()).tostring() + " active dispatches");
         ratings.sort(function(a, b) {
+            if (a.waiting > b.waiting) return -1;
+            if (a.waiting < b.waiting) return 1;
             if (a.rating < b.rating) return -1;
             if (a.rating > b.rating) return 1;
             return 0;
         });
         // At most one new assignment per scan. Re-evaluate before adding more.
         foreach (r in ratings) {
-            this.Debug("Target " + (GSStation.GetName(r.station)).tostring() + " (" + (r.station).tostring() + "): " + this.CargoName(r.cargo) + " rating " + (r.rating).tostring() + "%");
+            this.Debug("Target " + (GSStation.GetName(r.station)).tostring() + " (" + (r.station).tostring() + "): " + this.CargoName(r.cargo) + " rating " + (r.rating).tostring() + "%; waiting=" + r.waiting.tostring());
             local station_tile = this.GetRailStationTile(r.station);
             if (!GSMap.IsValidTile(station_tile)) continue;
             local train = this.FindTrain(company, r.station, r.cargo, station_tile);
             if (train == null) continue;
-            if (GSController.GetSetting("dry_run") == 1) { this.Debug("DRY RUN: would dispatch " + this.TrainName(train) + " to " + this.StationName(r.station) + " for " + this.CargoName(r.cargo) + "; load=" + this.LoadText(train,r.cargo)); continue; }
+            if (GSController.GetSetting("dry_run") == 1) { this.Debug("DRY RUN: would dispatch " + this.TrainName(train) + " to " + this.StationName(r.station) + " for " + this.CargoName(r.cargo) + "; waiting=" + r.waiting.tostring() + "; load=" + this.LoadText(train,r.cargo)); continue; }
             this.Dispatch(company, train, r.station, r.cargo, station_tile);
             return;
         }
@@ -260,7 +278,7 @@ class DynamicCargoDispatcher extends GSController {
         if (!this.HasDeliveryOrder(train, station, cargo)) return false;
         if (!GSMap.IsValidTile(station_tile) || !GSRail.IsRailStationTile(station_tile)) return false;
         if (GSStation.GetStationID(station_tile) != station) return false;
-        if (this.IsBusy(company, train)) return false;
+        if (this.IsBusy(company, train) || this.IsTargeted(company, station, cargo)) return false;
         local count = GSOrder.GetOrderCount(train);
         if (count < 1) return false;
         local original = GSOrder.ResolveOrderPosition(train, GSOrder.ORDER_CURRENT);
