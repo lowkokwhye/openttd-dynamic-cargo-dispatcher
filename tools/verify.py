@@ -57,7 +57,7 @@ assert re.search(r'GetShortName\(\).*?"DCD1"', INFO)
 assert 'GetAPIVersion() { return "15"; }' in INFO
 for setting, default in {
     "company_id": "0", "rating": "70", "interval": "7", "distance": "250",
-    "max_load": "50", "nearest": "1", "restore": "1",
+    "allow_shared": "1", "restore_shared": "1", "diagnostics": "1", "max_load": "50", "nearest": "1", "restore": "1",
     "coal": "1", "steel": "1", "grain": "1", "iron_ore": "1",
     "wood": "1", "goods": "1", "oil": "1", "livestock": "1",
 }.items():
@@ -67,7 +67,7 @@ for symbol in [
     'GSCompanyMode(', 'GSStation.GetCargoRating(', 'GSStation.HasCargoRating(',
     'GSOrder.AppendOrder(', 'GSOrder.SkipToOrder(', 'GSOrder.RemoveOrder(',
     'GSVehicle.HasSharedOrders(', 'function Save()', 'function Load(',
-    'GSTileList_StationType(', 'function EligibleLoad(',
+    'GSTileList_StationType(', 'function EligibleLoad(', 'GSOrder.UnshareOrders(', 'GSOrder.ShareOrders(', 'GSVehicleList_SharedOrders(', 'function SameOrders(',
 ]:
     assert symbol in MAIN, f"Missing: {symbol}"
 assert "GSOrder.OF_FULL_LOAD_ANY" in MAIN
@@ -77,7 +77,7 @@ assert "GetCargoLoad(a.vehicle, a.cargo) > initial" in MAIN
 assert "GSController.Sleep(" in MAIN
 print("PASS: metadata, all defaults, critical calls, and structural delimiter checks")
 
-out = ROOT / "dynamic-cargo-dispatcher-v0.2.0.zip"
+out = ROOT / "dynamic-cargo-dispatcher-v0.3.0.zip"
 with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as zf:
     for path in [PKG / "info.nut", PKG / "main.nut", ROOT / "README.md", ROOT / "LICENSE"]:
         zf.write(path, path.relative_to(ROOT).as_posix())
