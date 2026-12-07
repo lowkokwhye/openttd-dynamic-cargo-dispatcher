@@ -4,7 +4,7 @@ class DCDInfo extends GSInfo {
     function GetName() { return "Dynamic Cargo Dispatcher"; }
     function GetShortName() { return "DCD1"; }
     function GetDescription() { return "Redirects compatible trains to stations with low freight ratings; preserves original orders."; }
-    function GetVersion() { return 1; }
+    function GetVersion() { return 2; }
     function MinVersionToLoad() { return 1; }
     function GetDate() { return "2026-12-07"; }
     function GetAPIVersion() { return "15"; }
@@ -15,7 +15,7 @@ class DCDInfo extends GSInfo {
         AddSetting({name="rating", description="Dispatch when station cargo rating is below (%)", min_value=1, max_value=99, default_value=70, flags=CONFIG_INGAME});
         AddSetting({name="interval", description="Scan interval (calendar days)", min_value=1, max_value=90, default_value=7, flags=CONFIG_INGAME});
         AddSetting({name="distance", description="Maximum Manhattan dispatch distance (tiles)", min_value=10, max_value=2000, default_value=250, flags=CONFIG_INGAME});
-        AddSetting({name="empty_only", description="Only consider empty trains (otherwise defer loaded trains)", default_value=0, flags=CONFIG_BOOLEAN | CONFIG_INGAME});
+        AddSetting({name="max_load", description="Maximum train load for redirection (%)", min_value=0, max_value=100, default_value=50, flags=CONFIG_INGAME});
         AddSetting({name="nearest", description="Choose nearest suitable train", default_value=1, flags=CONFIG_BOOLEAN | CONFIG_INGAME});
         AddSetting({name="restore", description="Remove temporary order after collection", default_value=1, flags=CONFIG_BOOLEAN | CONFIG_INGAME});
         AddSetting({name="coal", description="Monitor Coal", default_value=1, flags=CONFIG_BOOLEAN | CONFIG_INGAME});
