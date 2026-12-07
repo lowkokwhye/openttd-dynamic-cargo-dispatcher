@@ -1,0 +1,31 @@
+// OpenTTD Dynamic Cargo Dispatcher - GameScript metadata.
+class DCDInfo extends GSInfo {
+    function GetAuthor() { return "lowkokwhye"; }
+    function GetName() { return "Dynamic Cargo Dispatcher"; }
+    function GetShortName() { return "DCD1"; }
+    function GetDescription() { return "Redirects compatible trains to stations with low freight ratings; preserves original orders."; }
+    function GetVersion() { return 1; }
+    function MinVersionToLoad() { return 1; }
+    function GetDate() { return "2026-12-07"; }
+    function GetAPIVersion() { return "15"; }
+    function GetURL() { return "https://github.com/lowkokwhye/openttd-dynamic-cargo-dispatcher"; }
+    function CreateInstance() { return "DynamicCargoDispatcher"; }
+    function GetSettings() {
+        AddSetting({name="company_id", description="Company to manage (0 = first company)", min_value=0, max_value=14, default_value=0, flags=CONFIG_INGAME});
+        AddSetting({name="rating", description="Dispatch when station cargo rating is below (%)", min_value=1, max_value=99, default_value=70, flags=CONFIG_INGAME});
+        AddSetting({name="interval", description="Scan interval (calendar days)", min_value=1, max_value=90, default_value=7, flags=CONFIG_INGAME});
+        AddSetting({name="distance", description="Maximum Manhattan dispatch distance (tiles)", min_value=10, max_value=2000, default_value=250, flags=CONFIG_INGAME});
+        AddSetting({name="empty_only", description="Only consider empty trains (otherwise defer loaded trains)", default_value=0, flags=CONFIG_BOOLEAN | CONFIG_INGAME});
+        AddSetting({name="nearest", description="Choose nearest suitable train", default_value=1, flags=CONFIG_BOOLEAN | CONFIG_INGAME});
+        AddSetting({name="restore", description="Remove temporary order after collection", default_value=1, flags=CONFIG_BOOLEAN | CONFIG_INGAME});
+        AddSetting({name="coal", description="Monitor Coal", default_value=1, flags=CONFIG_BOOLEAN | CONFIG_INGAME});
+        AddSetting({name="steel", description="Monitor Steel", default_value=1, flags=CONFIG_BOOLEAN | CONFIG_INGAME});
+        AddSetting({name="grain", description="Monitor Grain", default_value=1, flags=CONFIG_BOOLEAN | CONFIG_INGAME});
+        AddSetting({name="iron_ore", description="Monitor Iron Ore", default_value=1, flags=CONFIG_BOOLEAN | CONFIG_INGAME});
+        AddSetting({name="wood", description="Monitor Wood", default_value=1, flags=CONFIG_BOOLEAN | CONFIG_INGAME});
+        AddSetting({name="goods", description="Monitor Goods", default_value=1, flags=CONFIG_BOOLEAN | CONFIG_INGAME});
+        AddSetting({name="oil", description="Monitor Oil", default_value=1, flags=CONFIG_BOOLEAN | CONFIG_INGAME});
+        AddSetting({name="livestock", description="Monitor Livestock", default_value=1, flags=CONFIG_BOOLEAN | CONFIG_INGAME});
+    }
+}
+RegisterGS(DCDInfo());
