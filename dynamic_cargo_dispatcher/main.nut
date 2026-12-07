@@ -1,4 +1,4 @@
-// Dynamic Cargo Dispatcher v0.3.3
+// Dynamic Cargo Dispatcher v0.3.4
 // Intended for OpenTTD 15+, Squirrel GameScript API.
 // Safety: one company, isolated shared orders, valid delivery destination required.
 // No guaranteed track connectivity: a successful order insertion is not pathfinding.
@@ -264,9 +264,12 @@ class DynamicCargoDispatcher extends GSController {
         }
         // Append, then skip to the new order. The existing order sequence is untouched.
         local initial_load = GSVehicle.GetCargoLoad(train, cargo);
-        if (!GSOrder.AppendOrder(train, station_tile, GSOrder.OF_NON_STOP_INTERMEDIATE | GSOrder.OF_NO_UNLOAD | GSOrder.OF_FULL_LOAD_ANY)) {
+        local pickup_flags = GSOrder.OF_NON_STOP_INTERMEDIATE | GSOrder.OF_NO_UNLOAD;
+        this.Debug("Append pickup: vehicle=" + train.tostring() + " station=" + station.tostring() + " tile=" + station_tile.tostring() + " orders=" + count.tostring() + " flags=" + pickup_flags.tostring());
+        if (!GSOrder.AreOrderFlagsValid(station_tile, pickup_flags) || !GSOrder.AppendOrder(train, station_tile, pickup_flags)) {
             this.CommandError("AppendOrder failed");
             this.Rejoin({company=company, vehicle=train, peers=peers, rejoin=true, original=original});
+            this.Quarantine({company=company, vehicle=train, peers=peers, snapshot=snapshot});
             return false;
         }
         this.active.append({company=company, vehicle=train, station=station,
