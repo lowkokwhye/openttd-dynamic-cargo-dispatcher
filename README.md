@@ -1,0 +1,53 @@
+# OpenTTD Dynamic Cargo Dispatcher
+
+A standalone OpenTTD **GameScript** that monitors freight cargo ratings at stations and temporarily redirects compatible trains when ratings fall below a configured threshold.
+
+**Status: v0.1.0 experimental.** Not yet verified inside a running OpenTTD game. Use a copy of your save first. The built-in GameScript API allows order changes through `GSCompanyMode`, but cannot guarantee that a train can physically reach a station.
+
+## Defaults
+
+| Option | Value |
+|---|---|
+| Company | Company ID 0 (first company) |
+| Rating threshold | Below 70% |
+| Monitoring | Every 7 *calendar* in-game days |
+| Maximum range | 250 Manhattan tiles |
+| Supported cargo labels | COAL, STEL, GRAI, IORE, WOOD, GOOD, OIL_, LVST |
+| Only consider empty trains | No |
+| Nearest compatible train | Yes |
+| Restore original orders | Yes |
+
+Cargoes can be individually toggled in GameScript settings. Cargo sets using other NewGRF labels are intentionally not matched.
+
+## Safety policy
+
+- **Manages only the configured company.** Check its numerical OpenTTD company ID before enabling it.
+- **Skips trains with shared orders.** It does not unshare them.
+- **Never redirects a loaded train directly to pickup.** When `Only consider empty trains` is disabled, it may *queue* a loaded train and dispatch after the train unloads normally. This prevents misdelivery.
+- Only selects trains with capacity for the target cargo and at least one existing delivery order for a station accepting that cargo.
+- Identifies a real rail platform tile, checks the engine can run with power on its rail type, and honours the distance limit.
+- Appends a temporary full-load order and immediately skips to it, retaining the original order list. When some target cargo is collected, the script skips back to the previous order and removes the temporary order.
+- If collection never starts, restores orders after 28 calendar days.
+- Saves active dispatch records and pending assignments with the savegame. If the player edits a train's orders while dispatched, the script does **not** blindly remove an unknown order; instead it logs a warning for manual review.
+- At most **one new train assignment per 7-day scan** to avoid flooding a station.
+
+**Limitations:** Distance and compatible rail type do not guarantee physical connectivity. Mixed-cargo consists, CargoDist routing, and player edits while a dispatch is active can affect results. An existing delivery station accepting a cargo is not proof that newly collected cargo will be deliverable from the diversion station. A train which can reach the station may remain there if the script is stopped; inspect orders before removing/disabling the GameScript. In timekeeping modes where calendar time is paused or slowed, use of `GSDate` means the scanning interval is also affected. Company ID 0 refers to the first internal company, which may not be the company you intend to manage.
+
+## Install
+
+1. Download the ZIP from [GitHub Actions](../../actions/workflows/package.yml) and extract it.
+2. Put the **`dynamic_cargo_dispatcher` folder** (containing `info.nut` and `main.nut`) into your OpenTTD `game` directory, typically `Documents/OpenTTD/game`.
+3. Start OpenTTD. In **AI/GameScript Settings**, select **Dynamic Cargo Dispatcher** and configure the company ID and settings.
+4. Start a **new game** with the script selected. GameScripts generally cannot be added to an existing save through standard gameplay.
+
+This is a GameScript, **not** a NewGRF. Keep your existing Maglev and road vehicle NewGRFs enabled separately.
+
+## Development
+
+All script sources are in `dynamic_cargo_dispatcher/`. The GitHub workflow packages a ZIP preserving the directory hierarchy and runs basic static source checks, but does not simulate OpenTTD.
+
+API docs: https://docs.openttd.org/gs-api/
+
+## Licence
+
+MIT.
