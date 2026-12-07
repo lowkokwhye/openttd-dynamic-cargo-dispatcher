@@ -1,25 +1,28 @@
-// Dynamic Cargo Dispatcher v0.3.2
+// Dynamic Cargo Dispatcher v0.3.3
 // Intended for OpenTTD 15+, Squirrel GameScript API.
 // Safety: one company, isolated shared orders, valid delivery destination required.
 // No guaranteed track connectivity: a successful order insertion is not pathfinding.
 
 class DynamicCargoDispatcher extends GSController {
+    quarantine = null;
     active = null;
     pending = null;
     last_scan = -1;
 
     constructor() {
         this.active = [];
+        this.quarantine = [];
         this.pending = [];
         this.last_scan = -1;
     }
 
     function Save() {
-        return { active = this.active, pending = this.pending, last_scan = this.last_scan };
+        return { quarantine = this.quarantine, active = this.active, pending = this.pending, last_scan = this.last_scan };
     }
 
     function Load(version, data) {
         if ("active" in data) this.active = data.active;
+        if ("quarantine" in data) this.quarantine = data.quarantine;
         // Old queued assignments are discarded and rescanned under the new policy.
         if ("last_scan" in data) this.last_scan = data.last_scan;
     }
@@ -31,7 +34,7 @@ class DynamicCargoDispatcher extends GSController {
             if (GSCompany.ResolveCompanyID(company) != GSCompany.COMPANY_INVALID) {
                 {
                     local mode = GSCompanyMode(company);
-                    this.CheckActive(company);
+                    if (GSController.GetSetting("dry_run") == 0) this.CheckActive(company);
                     local day = GSDate.GetCurrentDate();
                     local interval = GSController.GetSetting("interval");
                     if (day < this.last_scan || this.last_scan < 0 || day - this.last_scan >= interval) {
@@ -57,6 +60,7 @@ class DynamicCargoDispatcher extends GSController {
     }
 
     function IsBusy(company, vehicle) {
+        foreach (q in this.quarantine) if (q.company == company && q.vehicle == vehicle) return true;
         foreach (a in this.active) if (a.company == company && a.vehicle == vehicle) return true;
         foreach (p in this.pending) if (p.company == company && p.vehicle == vehicle) return true;
         return false;
@@ -196,8 +200,36 @@ class DynamicCargoDispatcher extends GSController {
             if (!GSMap.IsValidTile(station_tile)) continue;
             local train = this.FindTrain(company, r.station, r.cargo, station_tile);
             if (train == null) continue;
-            if (this.Dispatch(company, train, r.station, r.cargo, station_tile)) return;
+            if (GSController.GetSetting("dry_run") == 1) { this.Debug("DRY RUN: would dispatch vehicle ID " + train.tostring()); continue; }
+            this.Dispatch(company, train, r.station, r.cargo, station_tile);
+            return;
         }
+    }
+
+    function Quarantine(a) {
+        this.quarantine.append(a);
+        GSLog.Warning("Quarantined vehicle ID " + a.vehicle.tostring() + "; inspect orders manually");
+    }
+
+    function CommandError(action) {
+        local err = GSError.GetLastErrorString();
+        GSLog.Warning(action + ": " + (err == null ? "unknown error" : err));
+    }
+
+    function Snapshot(train) {
+        local result = [];
+        for (local i = 0; i < GSOrder.GetOrderCount(train); i++) {
+            result.append({tile=GSOrder.GetOrderDestination(train,i), flags=GSOrder.GetOrderFlags(train,i)});
+        }
+        return result;
+    }
+
+    function Matches(train, snapshot, extra) {
+        if (GSOrder.GetOrderCount(train) != snapshot.len() + extra) return false;
+        for (local i = 0; i < snapshot.len(); i++) {
+            if (GSOrder.GetOrderDestination(train,i) != snapshot[i].tile || GSOrder.GetOrderFlags(train,i) != snapshot[i].flags) return false;
+        }
+        return true;
     }
 
     function Dispatch(company, train, station, cargo, station_tile) {
@@ -212,6 +244,7 @@ class DynamicCargoDispatcher extends GSController {
         if (count < 1) return false;
         local original = GSOrder.ResolveOrderPosition(train, GSOrder.ORDER_CURRENT);
         if (original < 0 || original >= count) original = 0;
+        local snapshot = this.Snapshot(train);
         local peers = [];
         local rejoin = GSController.GetSetting("restore_shared") == 1;
         if (GSVehicle.HasSharedOrders(train)) {
@@ -221,23 +254,34 @@ class DynamicCargoDispatcher extends GSController {
             }
             if (peers.len() == 0) return false;
             for (local i = 0; i < count; i++) if (GSOrder.IsConditionalOrder(train, i)) return false;
-            if (!GSOrder.UnshareOrders(train)) return false;
-            if (GSVehicle.HasSharedOrders(train)) return false;
+            if (!GSOrder.CopyOrders(train, peers[0])) { this.CommandError("CopyOrders failed"); return false; }
+            if (GSVehicle.HasSharedOrders(train) || !this.Matches(train, snapshot, 0)) {
+                this.Quarantine({company=company, vehicle=train, peers=peers, snapshot=snapshot});
+                return false;
+            }
+            count = GSOrder.GetOrderCount(train);
             GSLog.Info("Train " + (train).tostring() + " temporarily separated from shared orders");
         }
         // Append, then skip to the new order. The existing order sequence is untouched.
         local initial_load = GSVehicle.GetCargoLoad(train, cargo);
         if (!GSOrder.AppendOrder(train, station_tile, GSOrder.OF_NON_STOP_INTERMEDIATE | GSOrder.OF_NO_UNLOAD | GSOrder.OF_FULL_LOAD_ANY)) {
-            GSLog.Warning("Cannot append order: train " + (train).tostring() + " to station " + (station).tostring());
+            this.CommandError("AppendOrder failed");
             this.Rejoin({company=company, vehicle=train, peers=peers, rejoin=true, original=original});
             return false;
         }
         this.active.append({company=company, vehicle=train, station=station,
-            cargo=cargo, tile=station_tile, base_count=count, original=original, initial_load=initial_load, peers=peers, rejoin=rejoin,
+            cargo=cargo, tile=station_tile, base_count=count, original=original, initial_load=initial_load, snapshot=snapshot, peers=peers, rejoin=rejoin,
             date=GSDate.GetCurrentDate()});
-        if (!GSOrder.SkipToOrder(train, count)) {
+        if (!this.Matches(train, snapshot, 1)) {
+            this.Quarantine(this.active[this.active.len()-1]);
+            this.active.remove(this.active.len()-1);
+            return false;
+        }
+        if (GSOrder.ResolveOrderPosition(train, GSOrder.ORDER_CURRENT) != count && !GSOrder.SkipToOrder(train, count)) {
+            this.CommandError("SkipToOrder failed");
             GSLog.Warning("Could not activate temporary order for train " + (train).tostring() + "; rolling back");
-            if (this.Restore(this.active[this.active.len()-1], true)) this.active.remove(this.active.len()-1);
+            if (!this.Restore(this.active[this.active.len()-1], true)) this.Quarantine(this.active[this.active.len()-1]);
+            this.active.remove(this.active.len()-1);
             return false;
         }
         GSLog.Info("Dispatched train " + (train).tostring() + " to station " + (station).tostring() + " to pick up cargo " + (cargo).tostring());
@@ -249,6 +293,7 @@ class DynamicCargoDispatcher extends GSController {
         local train = a.vehicle;
         if (!GSVehicle.IsValidVehicle(train)) return true;
         if (GSVehicle.HasSharedOrders(train)) return false;
+        if (!("snapshot" in a) || !this.Matches(train, a.snapshot, 1)) return false;
         // Only remove our own last order if the sequence is still intact.
         local count = GSOrder.GetOrderCount(train);
         if (count != a.base_count + 1) {
@@ -256,7 +301,7 @@ class DynamicCargoDispatcher extends GSController {
             return false;
         }
         if (!GSOrder.IsGotoStationOrder(train, a.base_count)
-            || GSOrder.GetOrderDestination(train, a.base_count) != a.tile) {
+            || !GSMap.IsValidTile(GSOrder.GetOrderDestination(train, a.base_count)) || GSStation.GetStationID(GSOrder.GetOrderDestination(train, a.base_count)) != a.station) {
             GSLog.Warning("Last order changed for train " + (train).tostring() + ": manual review required");
             return false;
         }
@@ -264,8 +309,8 @@ class DynamicCargoDispatcher extends GSController {
             // Retain the extra order as a regular scheduled stop, but leave pickup now.
             return GSOrder.SkipToOrder(train, a.original);
         }
-        if (!GSOrder.SkipToOrder(train, a.original)) return false;
-        if (!GSOrder.RemoveOrder(train, a.base_count)) return false;
+        if (GSOrder.ResolveOrderPosition(train, GSOrder.ORDER_CURRENT) != a.original && !GSOrder.SkipToOrder(train, a.original)) { this.CommandError("Restore skip failed"); return false; }
+        if (!GSOrder.RemoveOrder(train, a.base_count)) { this.CommandError("RemoveOrder failed"); return false; }
         return this.Rejoin(a);
     }
 
@@ -277,6 +322,7 @@ class DynamicCargoDispatcher extends GSController {
                 this.active.remove(i);
                 continue;
             }
+            if (!("snapshot" in a)) { this.Quarantine(a); this.active.remove(i); continue; }
             local elapsed = GSDate.GetCurrentDate() - a.date;
             local valid_cargo = GSCargo.IsValidCargo(a.cargo);
             local initial = ("initial_load" in a) ? a.initial_load : 0;
@@ -286,7 +332,7 @@ class DynamicCargoDispatcher extends GSController {
             if (this.Restore(a, expired)) {
                 GSLog.Info("Train " + (a.vehicle).tostring() + " dispatch ended (cargo collected: " + (picked_up ? 1 : 0).tostring() + ")");
                 this.active.remove(i);
-            }
+            } else { this.Quarantine(a); this.active.remove(i); }
         }
     }
 }
