@@ -2,7 +2,7 @@
 
 A standalone OpenTTD **GameScript** that monitors freight cargo ratings at stations and temporarily redirects compatible trains when ratings fall below a configured threshold.
 
-**Status: v0.3.3 experimental.** Not yet verified inside a running OpenTTD game. Use a copy of your save first. The built-in GameScript API allows order changes through `GSCompanyMode`, but cannot guarantee that a train can physically reach a station.
+**Status: v0.3.4 experimental.** Not yet verified inside a running OpenTTD game. Use a copy of your save first. The built-in GameScript API allows order changes through `GSCompanyMode`, but cannot guarantee that a train can physically reach a station.
 
 ## Defaults
 
@@ -49,7 +49,7 @@ Old pending assignments are discarded and rescanned. Existing active records are
 
 This is a GameScript, **not** a NewGRF. Keep your existing Maglev and road vehicle NewGRFs enabled separately.
 
-## v0.3.3 hotfix
+## v0.3.4 hotfix
 
 Uses direct string concatenation instead of format() or a variadic formatter. Internal GameScript version 5. Runtime validation is still required.
 
@@ -67,6 +67,10 @@ API docs: https://docs.openttd.org/gs-api/
 
 MIT.
 
-## v0.3.3 safety hotfix
+## v0.3.4 safety hotfix
 
 Diagnostic-only mode defaults to on and makes no order changes. CopyOrders replaces destructive UnshareOrders. Original order destinations and flags are checked; failed or legacy dispatch records are quarantined when active mode resumes. Previously deleted orders cannot be automatically recovered. Restore a pre-dispatch save. Runtime testing remains required.
+
+## v0.3.4 pickup hotfix
+
+Temporary pickups use load-if-possible, non-stop and no-unload instead of full-load, avoiding the engine restriction on full-load orders with unbunching routes. Logs include tile, order count and flags. Failed insertions quarantine the vehicle. The exact cause of ERR_UNKNOWN is not established. Diagnostic-only mode remains the default.
