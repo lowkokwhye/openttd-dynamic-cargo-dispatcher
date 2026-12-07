@@ -79,8 +79,11 @@ assert not re.search(r"\bformat\(", MAIN), "Unsupported format builtin"
 assert "LogFormat(" not in MAIN
 print("PASS: metadata, all defaults, critical calls, and structural delimiter checks")
 
-out = ROOT / "dynamic-cargo-dispatcher-v0.3.4.zip"
+out = ROOT / "dynamic-cargo-dispatcher-v0.3.5.zip"
 with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as zf:
     for path in [PKG / "info.nut", PKG / "main.nut", ROOT / "README.md", ROOT / "LICENSE"]:
         zf.write(path, path.relative_to(ROOT).as_posix())
 print(f"Package: {out.name} ({out.stat().st_size} bytes)")
+
+assert "GSVehicle.GetName(" in MAIN
+assert "net load change=" in MAIN
