@@ -4,7 +4,7 @@ class DCDInfo extends GSInfo {
     function GetName() { return "Dynamic Cargo Dispatcher"; }
     function GetShortName() { return "DCD1"; }
     function GetDescription() { return "Redirects compatible trains to stations with low freight ratings; preserves original orders."; }
-    function GetVersion() { return 7; }
+    function GetVersion() { return 8; }
     function MinVersionToLoad() { return 1; }
     function GetDate() { return "2026-12-07"; }
     function GetAPIVersion() { return "15"; }
