@@ -207,8 +207,8 @@ class DynamicCargoDispatcher extends GSController {
                 continue;
             }
             if (this.HasAnyLoad(p.vehicle)) continue;
-            if (GSStation.GetCargoRating(p.station, p.cargo) >= GSController.GetSetting("rating")
-                || !GSStation.HasCargoRating(p.station, p.cargo)) {
+            if (!GSStation.HasCargoRating(p.station, p.cargo)
+                || GSStation.GetCargoRating(p.station, p.cargo) >= GSController.GetSetting("rating")) {
                 this.pending.remove(i);
                 continue;
             }
@@ -232,7 +232,10 @@ class DynamicCargoDispatcher extends GSController {
             GSLog.Warning(format("Last order changed for train %d: manual review required", train));
             return false;
         }
-        if (GSController.GetSetting("restore") == 0 && !force) return true;
+        if (GSController.GetSetting("restore") == 0 && !force) {
+            // Retain the extra order as a regular scheduled stop, but leave pickup now.
+            return GSOrder.SkipToOrder(train, a.original);
+        }
         if (!GSOrder.SkipToOrder(train, a.original)) return false;
         if (!GSOrder.RemoveOrder(train, a.base_count)) return false;
         return true;
