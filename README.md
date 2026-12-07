@@ -2,7 +2,7 @@
 
 A standalone OpenTTD **GameScript** that monitors freight cargo ratings at stations and temporarily redirects compatible trains when ratings fall below a configured threshold.
 
-**Status: v0.2.0 experimental.** Not yet verified inside a running OpenTTD game. Use a copy of your save first. The built-in GameScript API allows order changes through `GSCompanyMode`, but cannot guarantee that a train can physically reach a station.
+**Status: v0.3.0 experimental.** Not yet verified inside a running OpenTTD game. Use a copy of your save first. The built-in GameScript API allows order changes through `GSCompanyMode`, but cannot guarantee that a train can physically reach a station.
 
 ## Defaults
 
@@ -16,13 +16,16 @@ A standalone OpenTTD **GameScript** that monitors freight cargo ratings at stati
 | Maximum train load for redirection | 50% (configurable 0–100%) |
 | Nearest compatible train | Yes |
 | Restore original orders | Yes |
+| Allow shared orders | Yes |
+| Restore shared orders | Yes |
+| Detailed diagnostic logging | Yes |
 
 Cargoes can be individually toggled in GameScript settings. Cargo sets using other NewGRF labels are intentionally not matched.
 
 ## Safety policy
 
 - **Manages only the configured company.** Check its numerical OpenTTD company ID before enabling it.
-- **Skips trains with shared orders.** It does not unshare them.
+- Shared-order trains are eligible by default. The selected train is unshared before editing orders. After removing the temporary stop, it rejoins a surviving original peer only if order destinations and flags match. Conditional-order routes are excluded from shared dispatch. If no safe peer remains, private original orders are retained.
 - Redirects empty or partially loaded single-cargo trains at or below the configured load threshold. Fully loaded trains and mixed-cargo consists are excluded. Pickup orders prohibit unloading existing cargo.
 - Only selects trains with capacity for the target cargo and at least one existing delivery order for a station accepting that cargo.
 - Identifies a real rail platform tile, checks the engine can run with power on its rail type, and honours the distance limit.
@@ -33,7 +36,7 @@ Cargoes can be individually toggled in GameScript settings. Cargo sets using oth
 
 **Limitations:** Distance and compatible rail type do not guarantee physical connectivity. Mixed-cargo consists, CargoDist routing, and player edits while a dispatch is active can affect results. An existing delivery station accepting a cargo is not proof that newly collected cargo will be deliverable from the diversion station. A train which can reach the station may remain there if the script is stopped; inspect orders before removing/disabling the GameScript. In timekeeping modes where calendar time is paused or slowed, use of `GSDate` means the scanning interval is also affected. Company ID 0 refers to the first internal company, which may not be the company you intend to manage.
 
-## Upgrade from v0.1.0
+## Upgrade from earlier versions
 
 Old pending assignments are discarded and rescanned. Existing active records are retained. Finish active diversions before upgrading where possible.
 
@@ -45,6 +48,10 @@ Old pending assignments are discarded and rescanned. Existing active records are
 4. Start a **new game** with the script selected. GameScripts generally cannot be added to an existing save through standard gameplay.
 
 This is a GameScript, **not** a NewGRF. Keep your existing Maglev and road vehicle NewGRFs enabled separately.
+
+## Diagnostics
+
+The debug window logs scan counts, target station names and ratings, eligible train counts, rejection counts by reason, and shared-order separation/restoration. Disable detailed logging for large fleets if necessary.
 
 ## Development
 
