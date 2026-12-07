@@ -3,8 +3,8 @@ class DCDInfo extends GSInfo {
     function GetAuthor() { return "lowkokwhye"; }
     function GetName() { return "Dynamic Cargo Dispatcher"; }
     function GetShortName() { return "DCD1"; }
-    function GetDescription() { return "Redirects compatible trains to stations with low freight ratings; preserves original orders."; }
-    function GetVersion() { return 8; }
+    function GetDescription() { return "Redirects compatible trains to stations with cargo backlogs or low freight ratings; preserves original orders."; }
+    function GetVersion() { return 9; }
     function MinVersionToLoad() { return 1; }
     function GetDate() { return "2026-12-07"; }
     function GetAPIVersion() { return "15"; }
@@ -12,6 +12,15 @@ class DCDInfo extends GSInfo {
     function CreateInstance() { return "DynamicCargoDispatcher"; }
     function GetSettings() {
         AddSetting({name="company_id", description="Company to manage (0 = first company)", min_value=0, max_value=14, default_value=0, flags=CONFIG_INGAME});
+        AddSetting({name="trigger_mode", description="Dispatch trigger (0=Rating, 1=Waiting, 2=Either, 3=Both)", min_value=0, max_value=3, default_value=1, flags=CONFIG_INGAME});
+        AddSetting({name="wait_coal", description="Coal minimum cargo waiting", min_value=1, max_value=1000000, default_value=2040, flags=CONFIG_INGAME});
+        AddSetting({name="wait_steel", description="Steel minimum cargo waiting", min_value=1, max_value=1000000, default_value=2040, flags=CONFIG_INGAME});
+        AddSetting({name="wait_grain", description="Grain minimum cargo waiting", min_value=1, max_value=1000000, default_value=2040, flags=CONFIG_INGAME});
+        AddSetting({name="wait_iron_ore", description="Iron Ore minimum cargo waiting", min_value=1, max_value=1000000, default_value=2040, flags=CONFIG_INGAME});
+        AddSetting({name="wait_wood", description="Wood minimum cargo waiting", min_value=1, max_value=1000000, default_value=2040, flags=CONFIG_INGAME});
+        AddSetting({name="wait_goods", description="Goods minimum cargo waiting", min_value=1, max_value=1000000, default_value=2040, flags=CONFIG_INGAME});
+        AddSetting({name="wait_oil", description="Oil minimum cargo waiting", min_value=1, max_value=1000000, default_value=2040, flags=CONFIG_INGAME});
+        AddSetting({name="wait_livestock", description="Livestock minimum cargo waiting", min_value=1, max_value=1000000, default_value=2040, flags=CONFIG_INGAME});
         AddSetting({name="rating", description="Dispatch when station cargo rating is below (%)", min_value=1, max_value=99, default_value=70, flags=CONFIG_INGAME});
         AddSetting({name="interval", description="Scan interval (calendar days)", min_value=1, max_value=90, default_value=7, flags=CONFIG_INGAME});
         AddSetting({name="distance", description="Maximum Manhattan dispatch distance (tiles)", min_value=10, max_value=2000, default_value=250, flags=CONFIG_INGAME});
