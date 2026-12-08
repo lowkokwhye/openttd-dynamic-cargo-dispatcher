@@ -1,9 +1,10 @@
-// Dynamic Cargo Dispatcher v0.4.0
+// Dynamic Cargo Dispatcher v0.4.1
 // Intended for OpenTTD 15+, Squirrel GameScript API.
 // Safety: one company, isolated shared orders, valid delivery destination required.
 // No guaranteed track connectivity: a successful order insertion is not pathfinding.
 
 class DynamicCargoDispatcher extends GSController {
+    cooldowns = null;
     quarantine = null;
     active = null;
     pending = null;
@@ -12,15 +13,17 @@ class DynamicCargoDispatcher extends GSController {
     constructor() {
         this.active = [];
         this.quarantine = [];
+        this.cooldowns = [];
         this.pending = [];
         this.last_scan = -1;
     }
 
     function Save() {
-        return { quarantine = this.quarantine, active = this.active, pending = this.pending, last_scan = this.last_scan };
+        return { cooldowns = this.cooldowns, quarantine = this.quarantine, active = this.active, pending = this.pending, last_scan = this.last_scan };
     }
 
     function Load(version, data) {
+        if ("cooldowns" in data) this.cooldowns = data.cooldowns;
         if ("active" in data) this.active = data.active;
         if ("quarantine" in data) this.quarantine = data.quarantine;
         // Old queued assignments are discarded and rescanned under the new policy.
@@ -161,12 +164,43 @@ class DynamicCargoDispatcher extends GSController {
         return true;
     }
 
+    function HasOriginalStop(vehicle, station) {
+        for (local i = 0; i < GSOrder.GetOrderCount(vehicle); i++) {
+            if (!GSOrder.IsGotoStationOrder(vehicle, i)) continue;
+            local tile = GSOrder.GetOrderDestination(vehicle, i);
+            if (GSMap.IsValidTile(tile) && GSStation.GetStationID(tile) == station) return true;
+        }
+        return false;
+    }
+
+    function SnapshotHasStop(a) {
+        if (!("snapshot" in a)) return false;
+        foreach (o in a.snapshot) {
+            if (GSMap.IsValidTile(o.tile) && GSRail.IsRailStationTile(o.tile) && GSStation.GetStationID(o.tile) == a.station) return true;
+        }
+        return false;
+    }
+
+    function Cooling(company, vehicle, station, cargo) {
+        if (GSController.GetSetting("failed_cooldown") == 0) return false;
+        local now = GSDate.GetCurrentDate();
+        foreach (f in this.cooldowns)
+            if (f.company == company && f.vehicle == vehicle && f.station == station && f.cargo == cargo && now >= f.date && now - f.date < 90) return true;
+        return false;
+    }
+
+    function RecordFailure(company, vehicle, station, cargo) {
+        if (GSController.GetSetting("failed_cooldown") == 0) return;
+        this.cooldowns.append({company=company, vehicle=vehicle, station=station, cargo=cargo, date=GSDate.GetCurrentDate()});
+        this.Debug("90-day failed dispatch cooldown: " + this.TrainName(vehicle) + " / " + this.StationName(station) + " / " + this.CargoName(cargo));
+    }
+
     function FindTrain(company, station, cargo, station_tile) {
         local best = null;
         local best_dist = 2147483647;
         local trains = GSVehicleList();
         local eligible = 0;
-        local rejected = {busy=0, shared=0, capacity=0, distance=0, rail=0, delivery=0, load=0};
+        local rejected = {busy=0, shared=0, capacity=0, distance=0, rail=0, delivery=0, load=0, route=0, cooldown=0};
         for (local v = trains.Begin(); !trains.IsEnd(); v = trains.Next()) {
             if (!GSVehicle.IsPrimaryVehicle(v) || GSVehicle.GetVehicleType(v) != GSVehicle.VT_RAIL) continue;
             if (this.IsBusy(company, v)) { rejected.busy++; continue; }
@@ -179,6 +213,8 @@ class DynamicCargoDispatcher extends GSController {
             local eng = GSVehicle.GetEngineType(v);
             local railtype = GSRail.GetRailType(station_tile);
             if (!GSEngine.CanRunOnRail(eng, railtype) || !GSEngine.HasPowerOnRail(eng, railtype)) { rejected.rail++; continue; }
+            if (GSController.GetSetting("original_only") == 1 && !this.HasOriginalStop(v, station)) { rejected.route++; continue; }
+            if (this.Cooling(company, v, station, cargo)) { rejected.cooldown++; continue; }
             if (!this.HasDeliveryOrder(v, station, cargo)) { rejected.delivery++; continue; }
             if (!this.EligibleLoad(v, cargo)) { rejected.load++; continue; }
             eligible++;
@@ -187,7 +223,7 @@ class DynamicCargoDispatcher extends GSController {
                 best_dist = dist;
             }
         }
-        this.Debug(this.StationName(station) + " cargo " + this.CargoName(cargo) + ": eligible=" + (eligible).tostring() + " rejected busy=" + (rejected.busy).tostring() + " shared=" + (rejected.shared).tostring() + " capacity/orders=" + (rejected.capacity).tostring() + " distance=" + (rejected.distance).tostring() + " rail=" + (rejected.rail).tostring() + " delivery=" + (rejected.delivery).tostring() + " load/mixed=" + (rejected.load).tostring());
+        this.Debug(this.StationName(station) + " cargo " + this.CargoName(cargo) + ": eligible=" + (eligible).tostring() + " rejected busy=" + (rejected.busy).tostring() + " shared=" + (rejected.shared).tostring() + " capacity/orders=" + (rejected.capacity).tostring() + " distance=" + (rejected.distance).tostring() + " rail=" + (rejected.rail).tostring() + " delivery=" + (rejected.delivery).tostring() + " load/mixed=" + (rejected.load).tostring() + " outside original orders=" + rejected.route.tostring() + " cooldown=" + rejected.cooldown.tostring());
         return best;
     }
 
@@ -204,6 +240,11 @@ class DynamicCargoDispatcher extends GSController {
     }
 
     function Scan(company) {
+        local now = GSDate.GetCurrentDate();
+        for (local i = this.cooldowns.len()-1; i >= 0; i--) {
+            local f = this.cooldowns[i];
+            if (now < f.date || now - f.date >= 90) this.cooldowns.remove(i);
+        }
         local target = null;
         local ratings = [];
         local stations = GSStationList(GSStation.STATION_TRAIN);
@@ -240,7 +281,7 @@ class DynamicCargoDispatcher extends GSController {
             local train = this.FindTrain(company, r.station, r.cargo, station_tile);
             if (train == null) continue;
             if (GSController.GetSetting("dry_run") == 1) { this.Debug("DRY RUN: would dispatch " + this.TrainName(train) + " to " + this.StationName(r.station) + " for " + this.CargoName(r.cargo) + "; waiting=" + r.waiting.tostring() + "; load=" + this.LoadText(train,r.cargo)); continue; }
-            this.Dispatch(company, train, r.station, r.cargo, station_tile);
+            if (!this.Dispatch(company, train, r.station, r.cargo, station_tile)) this.RecordFailure(company, train, r.station, r.cargo);
             return;
         }
     }
@@ -275,6 +316,8 @@ class DynamicCargoDispatcher extends GSController {
         if (!GSVehicle.IsValidVehicle(train)) return false;
         if (GSVehicle.HasSharedOrders(train) && GSController.GetSetting("allow_shared") == 0) return false;
         if (!GSCargo.IsValidCargo(cargo) || !this.EligibleLoad(train, cargo) || !GSStation.IsValidStation(station)) return false;
+        if (GSController.GetSetting("original_only") == 1 && !this.HasOriginalStop(train, station)) return false;
+        if (this.Cooling(company, train, station, cargo)) return false;
         if (!this.HasDeliveryOrder(train, station, cargo)) return false;
         if (!GSMap.IsValidTile(station_tile) || !GSRail.IsRailStationTile(station_tile)) return false;
         if (GSStation.GetStationID(station_tile) != station) return false;
@@ -370,10 +413,12 @@ class DynamicCargoDispatcher extends GSController {
             local initial = ("initial_load" in a) ? a.initial_load : 0;
             local picked_up = valid_cargo && GSVehicle.GetCargoLoad(a.vehicle, a.cargo) > initial;
             local expired = elapsed >= 28 || elapsed < 0 || !GSStation.IsValidStation(a.station) || !valid_cargo;
-            if (!picked_up && !expired) continue;
+            local outside = GSController.GetSetting("original_only") == 1 && !this.SnapshotHasStop(a);
+            if (!picked_up && !expired && !outside) continue;
             local net = valid_cargo ? GSVehicle.GetCargoLoad(a.vehicle,a.cargo) - initial : 0;
-            local reason = picked_up ? "load increased" : (!valid_cargo ? "invalid cargo" : (!GSStation.IsValidStation(a.station) ? "station removed" : "timeout/date change"));
-            if (this.Restore(a, expired)) {
+            local reason = outside ? "outside original orders" : picked_up ? "load increased" : (!valid_cargo ? "invalid cargo" : (!GSStation.IsValidStation(a.station) ? "station removed" : "timeout/date change"));
+            if (outside || !picked_up) this.RecordFailure(company, a.vehicle, a.station, a.cargo);
+            if (this.Restore(a, expired || outside)) {
                 GSLog.Info(this.TrainName(a.vehicle) + " dispatch ended at " + this.StationName(a.station) + "; " + this.CargoName(a.cargo) + " net load change=" + net.tostring() + "; reason=" + reason);
                 this.active.remove(i);
             } else { this.Quarantine(a); this.active.remove(i); }
