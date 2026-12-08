@@ -1,9 +1,11 @@
-// Dynamic Cargo Dispatcher v0.4.1
+// Dynamic Cargo Dispatcher v0.5.0
 // Intended for OpenTTD 15+, Squirrel GameScript API.
 // Safety: one company, isolated shared orders, valid delivery destination required.
 // No guaranteed track connectivity: a successful order insertion is not pathfinding.
 
 class DynamicCargoDispatcher extends GSController {
+    skipped = null;
+    last_pickup = -1;
     cooldowns = null;
     quarantine = null;
     active = null;
@@ -14,15 +16,18 @@ class DynamicCargoDispatcher extends GSController {
         this.active = [];
         this.quarantine = [];
         this.cooldowns = [];
+        this.skipped = [];
         this.pending = [];
         this.last_scan = -1;
     }
 
     function Save() {
-        return { cooldowns = this.cooldowns, quarantine = this.quarantine, active = this.active, pending = this.pending, last_scan = this.last_scan };
+        return { skipped = this.skipped, last_pickup = this.last_pickup, cooldowns = this.cooldowns, quarantine = this.quarantine, active = this.active, pending = this.pending, last_scan = this.last_scan };
     }
 
     function Load(version, data) {
+        if ("skipped" in data) this.skipped = data.skipped;
+        if ("last_pickup" in data) this.last_pickup = data.last_pickup;
         if ("cooldowns" in data) this.cooldowns = data.cooldowns;
         if ("active" in data) this.active = data.active;
         if ("quarantine" in data) this.quarantine = data.quarantine;
@@ -39,6 +44,10 @@ class DynamicCargoDispatcher extends GSController {
                     local mode = GSCompanyMode(company);
                     if (GSController.GetSetting("dry_run") == 0) this.CheckActive(company);
                     local day = GSDate.GetCurrentDate();
+                    if (GSController.GetSetting("pickup_skip") == 1 && (this.last_pickup < 0 || day < this.last_pickup || day - this.last_pickup >= GSController.GetSetting("pickup_interval"))) {
+                        this.last_pickup = day;
+                        this.OptimisePickup(company);
+                    }
                     local interval = GSController.GetSetting("interval");
                     if (day < this.last_scan || this.last_scan < 0 || day - this.last_scan >= interval) {
                         this.last_scan = day;
@@ -47,6 +56,105 @@ class DynamicCargoDispatcher extends GSController {
                 }
             }
             GSController.Sleep(74);
+        }
+    }
+
+    // Conservative pickup classification: single cargo, no accepting destination,
+    // no transfer/refit/conditional schedule, and a distinct delivery stop.
+    function RecentSkip(company, v) {
+        local now = GSDate.GetCurrentDate();
+        foreach (r in this.skipped)
+            if (r.company == company && r.vehicle == v && now >= r.date && now - r.date < 7) return true;
+        return false;
+    }
+
+    function PickupCandidate(company, v) {
+        if (!GSVehicle.IsValidVehicle(v) || !GSVehicle.IsPrimaryVehicle(v) || GSVehicle.GetVehicleType(v) != GSVehicle.VT_RAIL) return null;
+        if (!GSVehicle.HasSharedOrders(v) || this.IsBusy(company,v) || this.RecentSkip(company,v)) return null;
+        if (GSVehicle.GetState(v) != GSVehicle.VS_RUNNING || GSVehicle.IsInDepot(v)) return null;
+        if (!GSOrder.IsCurrentOrderPartOfOrderList(v)) return null;
+        local n = GSOrder.GetOrderCount(v);
+        if (n < 2) return null;
+        local pos = GSOrder.ResolveOrderPosition(v, GSOrder.ORDER_CURRENT);
+        if (pos < 0 || pos >= n || !GSOrder.IsGotoStationOrder(v,pos)) return null;
+        for (local i = 0; i < n; i++)
+            if (GSOrder.IsConditionalOrder(v,i) || GSOrder.IsRefitOrder(v,i)) return null;
+        local next = (pos + 1) % n;
+        if (!GSOrder.IsGotoStationOrder(v,next)) return null;
+        local flags = GSOrder.GetOrderFlags(v,pos);
+        if (flags == GSOrder.OF_INVALID || (flags & (GSOrder.OF_TRANSFER | GSOrder.OF_UNLOAD | GSOrder.OF_NO_LOAD | GSOrder.OF_NON_STOP_DESTINATION)) != 0) return null;
+        local tile = GSOrder.GetOrderDestination(v,pos);
+        if (!GSMap.IsValidTile(tile) || !GSRail.IsRailStationTile(tile)) return null;
+        local station = GSStation.GetStationID(tile);
+        if (!GSStation.IsValidStation(station)) return null;
+        local nt = GSOrder.GetOrderDestination(v,next);
+        if (!GSMap.IsValidTile(nt) || !GSRail.IsRailStationTile(nt) || GSStation.GetStationID(nt) == station) return null;
+        local cargo = null;
+        local free = 0;
+        local cargoes = GSCargoList();
+        for (local c = cargoes.Begin(); !cargoes.IsEnd(); c = cargoes.Next()) {
+            local cap = GSVehicle.GetCapacity(v,c);
+            local load = GSVehicle.GetCargoLoad(v,c);
+            if (cap <= 0 && load <= 0) continue;
+            if (cargo != null || cap <= 0 || !this.EnabledCargo(GSCargo.GetCargoLabel(c))) return null;
+            cargo = c;
+            free = cap - load;
+        }
+        if (cargo == null || free <= 0) return null;
+        local accepts = GSCargoList_StationAccepting(station);
+        if (accepts.HasItem(cargo) || !this.HasDeliveryOrder(v,station,cargo)) return null;
+        if (GSStation.GetCargoWaiting(station,cargo) <= 0 && !GSStation.HasCargoRating(station,cargo)) return null;
+        local loc = GSVehicle.GetLocation(v);
+        if (!GSMap.IsValidTile(loc)) return null;
+        local dist = GSMap.DistanceManhattan(loc,tile);
+        if (dist > GSController.GetSetting("pickup_distance")) return null;
+        return {vehicle=v, station=station, cargo=cargo, pos=pos, next=next, free=free, dist=dist};
+    }
+
+    function OptimisePickup(company) {
+        local now = GSDate.GetCurrentDate();
+        for (local i = this.skipped.len()-1; i >= 0; i--)
+            if (now < this.skipped[i].date || now - this.skipped[i].date >= 7) this.skipped.remove(i);
+        local seen = {};
+        local trains = GSVehicleList();
+        for (local v = trains.Begin(); !trains.IsEnd(); v = trains.Next()) {
+            if (v in seen) continue;
+            local a = this.PickupCandidate(company,v);
+            if (a == null) continue;
+            local peers = GSVehicleList_SharedOrders(v);
+            local group = [a];
+            seen[v] <- true;
+            for (local p = peers.Begin(); !peers.IsEnd(); p = peers.Next()) {
+                if (p == v || p in seen) continue;
+                local b = this.PickupCandidate(company,p);
+                if (b == null || b.station != a.station || b.cargo != a.cargo || b.pos != a.pos) continue;
+                group.append(b);
+                seen[p] <- true;
+            }
+            if (group.len() < GSController.GetSetting("pickup_min")) continue;
+            group.sort(function(x,y) { if (x.dist < y.dist) return -1; if (x.dist > y.dist) return 1; return 0; });
+            // One skip per group per scan; re-read every remaining train before acting.
+            local far = group[group.len()-1];
+            local candidate = this.PickupCandidate(company,far.vehicle);
+            if (candidate == null || candidate.station != a.station || candidate.cargo != a.cargo || candidate.pos != a.pos) continue;
+            local spare = 0;
+            local retained = 0;
+            for (local j = 0; j < group.len()-1; j++) {
+                local b = this.PickupCandidate(company,group[j].vehicle);
+                if (b == null || b.station != a.station || b.cargo != a.cargo || b.pos != a.pos) continue;
+                spare += b.free;
+                retained++;
+            }
+            if (retained + 1 < GSController.GetSetting("pickup_min") || retained < 1) continue;
+            local waiting = GSStation.GetCargoWaiting(a.station,a.cargo);
+            local required = (waiting * (100 + GSController.GetSetting("pickup_buffer")) + 99) / 100;
+            if (spare < required) continue;
+            local msg = this.TrainName(candidate.vehicle) + " pickup skip " + this.StationName(a.station) + " " + this.CargoName(a.cargo) + "; waiting=" + waiting.tostring() + " retained capacity=" + spare.tostring() + " required=" + required.tostring();
+            if (GSController.GetSetting("dry_run") == 1) { this.Debug("DRY RUN: " + msg); continue; }
+            if (GSOrder.SkipToOrder(candidate.vehicle,candidate.next)) {
+                this.skipped.append({company=company,vehicle=candidate.vehicle,date=GSDate.GetCurrentDate()});
+                GSLog.Info(msg);
+            } else this.CommandError("Pickup SkipToOrder failed");
         }
     }
 
@@ -203,7 +311,7 @@ class DynamicCargoDispatcher extends GSController {
         local rejected = {busy=0, shared=0, capacity=0, distance=0, rail=0, delivery=0, load=0, route=0, cooldown=0};
         for (local v = trains.Begin(); !trains.IsEnd(); v = trains.Next()) {
             if (!GSVehicle.IsPrimaryVehicle(v) || GSVehicle.GetVehicleType(v) != GSVehicle.VT_RAIL) continue;
-            if (this.IsBusy(company, v)) { rejected.busy++; continue; }
+            if (this.IsBusy(company, v) || this.RecentSkip(company, v)) { rejected.busy++; continue; }
             if (GSVehicle.HasSharedOrders(v) && GSController.GetSetting("allow_shared") == 0) { rejected.shared++; continue; }
             if (GSOrder.GetOrderCount(v) < 1 || GSVehicle.GetCapacity(v, cargo) <= 0) { rejected.capacity++; continue; }
             local tile = GSVehicle.GetLocation(v);
@@ -321,7 +429,7 @@ class DynamicCargoDispatcher extends GSController {
         if (!this.HasDeliveryOrder(train, station, cargo)) return false;
         if (!GSMap.IsValidTile(station_tile) || !GSRail.IsRailStationTile(station_tile)) return false;
         if (GSStation.GetStationID(station_tile) != station) return false;
-        if (this.IsBusy(company, train) || this.IsTargeted(company, station, cargo)) return false;
+        if (this.IsBusy(company, train) || this.RecentSkip(company, train) || this.IsTargeted(company, station, cargo)) return false;
         local count = GSOrder.GetOrderCount(train);
         if (count < 1) return false;
         local original = GSOrder.ResolveOrderPosition(train, GSOrder.ORDER_CURRENT);
