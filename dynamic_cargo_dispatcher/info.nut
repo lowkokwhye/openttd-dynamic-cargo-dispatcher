@@ -4,13 +4,18 @@ class DCDInfo extends GSInfo {
     function GetName() { return "Dynamic Cargo Dispatcher"; }
     function GetShortName() { return "DCD1"; }
     function GetDescription() { return "Redirects compatible trains to stations with cargo backlogs or low freight ratings; preserves original orders."; }
-    function GetVersion() { return 10; }
+    function GetVersion() { return 11; }
     function MinVersionToLoad() { return 1; }
     function GetDate() { return "2026-12-07"; }
     function GetAPIVersion() { return "15"; }
     function GetURL() { return "https://github.com/lowkokwhye/openttd-dynamic-cargo-dispatcher"; }
     function CreateInstance() { return "DynamicCargoDispatcher"; }
     function GetSettings() {
+        AddSetting({name="pickup_skip", description="Intelligent pickup skipping", default_value=1, flags=CONFIG_BOOLEAN | CONFIG_INGAME});
+        AddSetting({name="pickup_min", description="Minimum incoming shared-order trains", min_value=2, max_value=20, default_value=3, flags=CONFIG_INGAME});
+        AddSetting({name="pickup_buffer", description="Pickup capacity buffer (%)", min_value=0, max_value=100, default_value=20, flags=CONFIG_INGAME});
+        AddSetting({name="pickup_interval", description="Pickup scan interval (days)", min_value=1, max_value=90, default_value=1, flags=CONFIG_INGAME});
+        AddSetting({name="pickup_distance", description="Maximum incoming train distance (tiles)", min_value=10, max_value=2000, default_value=250, flags=CONFIG_INGAME});
         AddSetting({name="company_id", description="Company to manage (0 = first company)", min_value=0, max_value=14, default_value=0, flags=CONFIG_INGAME});
         AddSetting({name="trigger_mode", description="Dispatch trigger (0=Rating, 1=Waiting, 2=Either, 3=Both)", min_value=0, max_value=3, default_value=1, flags=CONFIG_INGAME});
         AddSetting({name="wait_coal", description="Coal minimum cargo waiting", min_value=1, max_value=1000000, default_value=2040, flags=CONFIG_INGAME});
