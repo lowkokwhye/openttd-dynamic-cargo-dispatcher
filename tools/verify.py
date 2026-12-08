@@ -56,7 +56,7 @@ assert 'RegisterGS(DCDInfo());' in INFO
 assert re.search(r'GetShortName\(\).*?"DCD1"', INFO)
 assert 'GetAPIVersion() { return "15"; }' in INFO
 for setting, default in {
-    "trigger_mode": "1", "wait_coal": "2040", "wait_steel": "2040", "wait_grain": "2040", "wait_iron_ore": "2040", "wait_wood": "2040", "wait_goods": "2040", "wait_oil": "2040", "wait_livestock": "2040", "company_id": "0", "rating": "70", "interval": "7", "distance": "250",
+    "original_only": "1", "failed_cooldown": "1", "trigger_mode": "1", "wait_coal": "2040", "wait_steel": "2040", "wait_grain": "2040", "wait_iron_ore": "2040", "wait_wood": "2040", "wait_goods": "2040", "wait_oil": "2040", "wait_livestock": "2040", "company_id": "0", "rating": "70", "interval": "7", "distance": "250",
     "dry_run": "1", "allow_shared": "1", "restore_shared": "1", "diagnostics": "1", "max_load": "50", "nearest": "1", "restore": "1",
     "coal": "1", "steel": "1", "grain": "1", "iron_ore": "1",
     "wood": "1", "goods": "1", "oil": "1", "livestock": "1",
@@ -79,7 +79,7 @@ assert not re.search(r"\bformat\(", MAIN), "Unsupported format builtin"
 assert "LogFormat(" not in MAIN
 print("PASS: metadata, all defaults, critical calls, and structural delimiter checks")
 
-out = ROOT / "dynamic-cargo-dispatcher-v0.4.0.zip"
+out = ROOT / "dynamic-cargo-dispatcher-v0.4.1.zip"
 with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as zf:
     for path in [PKG / "info.nut", PKG / "main.nut", ROOT / "README.md", ROOT / "LICENSE"]:
         zf.write(path, path.relative_to(ROOT).as_posix())
@@ -91,3 +91,9 @@ assert "net load change=" in MAIN
 assert "waiting >= this.WaitingThreshold(" in MAIN
 assert "a.waiting > b.waiting" in MAIN
 assert "this.IsTargeted(company, station, cargo)" in MAIN
+
+assert "this.HasOriginalStop(v, station)" in MAIN
+assert "this.HasOriginalStop(train, station)" in MAIN
+assert "this.SnapshotHasStop(a)" in MAIN
+assert "now - f.date < 90" in MAIN
+assert "this.RecordFailure(" in MAIN
